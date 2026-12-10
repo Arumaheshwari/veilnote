@@ -5,12 +5,11 @@
  */
 
 const CONFIG = {
-  API_BASE: null, // Future backend URL, e.g., "http://127.0.0.1:5000/api"
+  API_BASE: "",
   STORAGE_KEY: "veilnote_problems_v2",
   ALIAS_KEY: "veilnote_alias_v2",
   VOTES_KEY: "veilnote_votes_v2",
-  REPORT_THRESHOLD: 2,
-  MAX_PDF_BYTES: 5 * 1024 * 1024 // 5 MB
+  REPORT_THRESHOLD: 2
 };
 
 /* ---------- 1. ANONYMOUS ALIAS IDENTITY ---------- */
@@ -83,58 +82,7 @@ function validateCleanContent(text) {
   return { ok: true };
 }
 
-/* ---------- 3. YOUTUBE & PDF VALIDATION ---------- */
-function parseYouTubeVideoId(rawUrl) {
-  const trimmed = String(rawUrl || "").trim();
-  if (!trimmed) return null;
-
-  try {
-    const url = new URL(trimmed);
-    const host = url.hostname.replace(/^www\./, "");
-
-    if (host === "youtu.be") {
-      const id = url.pathname.replace(/^\/+/, "").split("/")[0];
-      return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
-    }
-
-    if (host === "youtube.com" || host === "m.youtube.com") {
-      const videoId = url.searchParams.get("v");
-      return videoId && /^[a-zA-Z0-9_-]{11}$/.test(videoId) ? videoId : null;
-    }
-
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function readValidatedPdf(file) {
-  return new Promise((resolve, reject) => {
-    if (!file) {
-      resolve(null);
-      return;
-    }
-
-    const validMime = file.type === "application/pdf";
-    const validExt = file.name.toLowerCase().endsWith(".pdf");
-    if (!validMime && !validExt) {
-      reject(new Error("Only .pdf files are supported for guidance attachments."));
-      return;
-    }
-
-    if (file.size > CONFIG.MAX_PDF_BYTES) {
-      reject(new Error("PDF file size must be 5 MB or smaller."));
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => resolve({ name: file.name, dataUrl: reader.result });
-    reader.onerror = () => reject(new Error("Could not read the selected PDF file."));
-    reader.readAsDataURL(file);
-  });
-}
-
-/* ---------- 4. SEED PROBLEMS & DATA SERVICE ---------- */
+/* ---------- 3. SEED PROBLEMS & DATA SERVICE ---------- */
 const STARTER_PROBLEMS = [
   {
     id: "p_101",
@@ -152,8 +100,6 @@ const STARTER_PROBLEMS = [
         alias: "SteadyHarbor_64",
         text:
           "Set a clear six-to-nine-month window and use your steady hours to build small automation scripts or side prototypes. That turns routine tasks into concrete proof when you explore product teams later.",
-        youtubeId: null,
-        pdf: null,
         createdAt: Date.now() - 1000 * 60 * 60 * 8,
         helpful: 12,
         reports: 0
@@ -176,8 +122,6 @@ const STARTER_PROBLEMS = [
         alias: "CalmLantern_09",
         text:
           "Notice how rarely you remember awkward phrasing from other people—most folks are focused on their own day. Park lingering thoughts on paper next to your bed so you don't have to hold them in working memory at night.",
-        youtubeId: null,
-        pdf: null,
         createdAt: Date.now() - 1000 * 60 * 60 * 18,
         helpful: 21,
         reports: 0
@@ -226,32 +170,57 @@ function cloneSeed() {
   return JSON.parse(JSON.stringify(STARTER_PROBLEMS));
 }
 
+function readLocalProblems() {
+  const stored = localStorage.getItem(CONFIG.STORAGE_KEY);
+  if (!stored) {
+    const initial = cloneSeed();
+    localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(initial));
+    return initial;
+  }
+
+  try {
+    return JSON.parse(stored);
+  } catch {
+    const fallback = cloneSeed();
+    localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(fallback));
+    return fallback;
+  }
+}
+
 const DataService = {
   async fetchProblems() {
     if (CONFIG.API_BASE) {
       const response = await fetch(`${CONFIG.API_BASE}/problems`);
       if (!response.ok) throw new Error("Failed to load problems from API.");
-      return response.json();
+      const data = await response.json();
+      const list = Array.isArray(data) ? data : (data.problems || []);
+
+      return list.map((p) => {
+        const rawReplies = Array.isArray(p.guidance)
+          ? p.guidance
+          : (Array.isArray(p.replies) ? p.replies : []);
+
+        return {
+          ...p,
+          story: p.story ?? p.description ?? "",
+          createdAt: p.createdAt ?? (p.created_at ? new Date(p.created_at).getTime() : Date.now()),
+          helpful: p.helpful ?? p.helpful_count ?? 0,
+          reports: p.reports ?? p.report_count ?? 0,
+          replies: rawReplies.map((r) => ({
+            ...r,
+            text: r.text ?? r.content ?? "",
+            createdAt: r.createdAt ?? (r.created_at ? new Date(r.created_at).getTime() : Date.now()),
+            helpful: r.helpful ?? r.helpful_count ?? 0,
+            reports: r.reports ?? r.report_count ?? 0
+          }))
+        };
+      });
     }
 
-    const stored = localStorage.getItem(CONFIG.STORAGE_KEY);
-    if (!stored) {
-      const initial = cloneSeed();
-      localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(initial));
-      return initial;
-    }
-
-    try {
-      return JSON.parse(stored);
-    } catch {
-      const fallback = cloneSeed();
-      localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(fallback));
-      return fallback;
-    }
+    return readLocalProblems();
   },
 
   async persistProblems(problems) {
-    if (CONFIG.API_BASE) return;
     localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(problems));
   },
 
@@ -260,13 +229,21 @@ const DataService = {
       const response = await fetch(`${CONFIG.API_BASE}/problems`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+          alias: payload.alias,
+          category: payload.category,
+          title: payload.title,
+          description: payload.story
+        })
       });
-      if (!response.ok) throw new Error("Failed to publish problem.");
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || "Failed to publish problem.");
+      }
       return response.json();
     }
 
-    const problems = await this.fetchProblems();
+    const problems = readLocalProblems();
     const record = {
       id: `p_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
       alias: payload.alias,
@@ -285,25 +262,29 @@ const DataService = {
 
   async createReply(problemId, payload) {
     if (CONFIG.API_BASE) {
-      const response = await fetch(`${CONFIG.API_BASE}/problems/${problemId}/replies`, {
+      const response = await fetch(`${CONFIG.API_BASE}/problems/${problemId}/guidance`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+          alias: payload.alias,
+          content: payload.text
+        })
       });
-      if (!response.ok) throw new Error("Failed to publish guidance.");
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || "Failed to publish guidance.");
+      }
       return response.json();
     }
 
-    const problems = await this.fetchProblems();
-    const problem = problems.find((item) => item.id === problemId);
+    const problems = readLocalProblems();
+    const problem = problems.find((item) => String(item.id) === String(problemId));
     if (!problem) throw new Error("Problem not found.");
 
     const reply = {
       id: `r_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
       alias: payload.alias,
       text: payload.text,
-      youtubeId: payload.youtubeId || null,
-      pdf: payload.pdf || null,
       createdAt: Date.now(),
       helpful: 0,
       reports: 0
@@ -360,13 +341,17 @@ function escapeText(value) {
 
 function syncAliasLabels() {
   const alias = getCurrentAlias();
-  document.getElementById("aliasDisplay").textContent = alias;
-  document.getElementById("problemModalAlias").textContent = alias;
-  document.getElementById("replyModalAlias").textContent = alias;
+  const display = document.getElementById("aliasDisplay");
+  const problemAlias = document.getElementById("problemModalAlias");
+  const replyAlias = document.getElementById("replyModalAlias");
+  if (display) display.textContent = alias;
+  if (problemAlias) problemAlias.textContent = alias;
+  if (replyAlias) replyAlias.textContent = alias;
 }
 
 function setFormError(elementId, message) {
   const box = document.getElementById(elementId);
+  if (!box) return;
   if (!message) {
     box.textContent = "";
     box.classList.remove("is-visible");
@@ -378,18 +363,29 @@ function setFormError(elementId, message) {
 
 function openDialog(id) {
   const modal = document.getElementById(id);
-  if (modal) modal.classList.add("is-open");
+  if (!modal) return;
+  if (typeof modal.showModal === "function" && !modal.open) {
+    modal.showModal();
+  }
+  modal.classList.add("is-open");
 }
 
 function closeDialog(id) {
   const modal = document.getElementById(id);
-  if (modal) modal.classList.remove("is-open");
+  if (!modal) return;
+  modal.classList.remove("is-open");
+  if (typeof modal.close === "function" && modal.open) {
+    modal.close();
+  }
   if (id === "detailModal") appState.activeProblemId = null;
 }
 
 function closeAllDialogs() {
-  document.querySelectorAll(".modal-overlay.is-open").forEach((el) => {
+  document.querySelectorAll("dialog.modal, .modal-overlay").forEach((el) => {
     el.classList.remove("is-open");
+    if (typeof el.close === "function" && el.open) {
+      el.close();
+    }
   });
   appState.activeProblemId = null;
 }
@@ -401,9 +397,9 @@ function getVisibleProblems() {
     const matchCategory = appState.category === "All" || item.category === appState.category;
     const matchQuery =
       !q ||
-      item.title.toLowerCase().includes(q) ||
-      item.story.toLowerCase().includes(q) ||
-      item.category.toLowerCase().includes(q);
+      String(item.title || "").toLowerCase().includes(q) ||
+      String(item.story || "").toLowerCase().includes(q) ||
+      String(item.category || "").toLowerCase().includes(q);
     return matchCategory && matchQuery;
   });
 }
@@ -411,8 +407,9 @@ function getVisibleProblems() {
 function renderProblemFeed() {
   const grid = document.getElementById("problemFeed");
   const summary = document.getElementById("feedSummary");
-  const items = getVisibleProblems();
+  if (!grid || !summary) return;
 
+  const items = getVisibleProblems();
   summary.textContent = `Showing ${items.length} ${items.length === 1 ? "problem" : "problems"}`;
 
   if (items.length === 0) {
@@ -473,7 +470,7 @@ function renderProblemFeed() {
 }
 
 function renderDetailView(problemId) {
-  const problem = appState.problems.find((item) => item.id === problemId);
+  const problem = appState.problems.find((p) => String(p.id) === String(problemId));
   if (!problem) return;
 
   appState.activeProblemId = problem.id;
@@ -521,32 +518,6 @@ function renderDetailView(problemId) {
           `;
         }
 
-        const videoBlock = reply.youtubeId
-          ? `
-            <div class="video-frame-wrap">
-              <iframe
-                src="https://www.youtube-nocookie.com/embed/${escapeText(reply.youtubeId)}"
-                title="Shared guidance video"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowfullscreen
-              ></iframe>
-            </div>
-          `
-          : "";
-
-        const pdfBlock =
-          reply.pdf && reply.pdf.dataUrl
-            ? `
-              <a
-                class="pdf-chip"
-                href="${reply.pdf.dataUrl}"
-                download="${escapeText(reply.pdf.name || "guidance.pdf")}"
-              >
-                PDF: ${escapeText(reply.pdf.name || "guidance.pdf")}
-              </a>
-            `
-            : "";
-
         const replyVoted = Boolean(votes[reply.id]);
 
         return `
@@ -556,8 +527,6 @@ function renderDetailView(problemId) {
               <span class="timestamp">${escapeText(formatRelativeTime(reply.createdAt))}</span>
             </div>
             <p class="reply-text">${escapeText(reply.text)}</p>
-            ${videoBlock}
-            ${pdfBlock}
             <div class="reply-foot">
               <button
                 type="button"
@@ -584,20 +553,13 @@ function renderDetailView(problemId) {
 }
 
 /* ---------- 7. EVENT LISTENERS ---------- */
-async function startApp() {
-  closeAllDialogs();
-  syncAliasLabels();
-
-  document.getElementById("refreshAliasBtn").addEventListener("click", () => {
+function bindUIEvents() {
+  document.getElementById("refreshAliasBtn")?.addEventListener("click", () => {
     rotateAlias();
     syncAliasLabels();
   });
 
-  appState.problems = await DataService.fetchProblems();
-  renderProblemFeed();
-
-  // Category filter tabs
-  document.getElementById("categoryTabs").addEventListener("click", (event) => {
+  document.getElementById("categoryTabs")?.addEventListener("click", (event) => {
     const tab = event.target.closest(".pill-btn");
     if (!tab) return;
 
@@ -611,48 +573,48 @@ async function startApp() {
     renderProblemFeed();
   });
 
-  // Search box
-  document.getElementById("searchInput").addEventListener("input", (event) => {
+  document.getElementById("searchInput")?.addEventListener("input", (event) => {
     appState.query = event.target.value;
     renderProblemFeed();
   });
 
-  // Reset demo data
-  document.getElementById("resetDemoBtn").addEventListener("click", async () => {
+  document.getElementById("resetDemoBtn")?.addEventListener("click", async () => {
     appState.expandedIds.clear();
     appState.problems = await DataService.resetDemoData();
     renderProblemFeed();
   });
 
-  // Open New Problem modal
-  document.getElementById("openProblemModalBtn").addEventListener("click", () => {
+  document.getElementById("openProblemModalBtn")?.addEventListener("click", () => {
     syncAliasLabels();
-    document.getElementById("problemForm").reset();
-    document.getElementById("problemTitleCount").textContent = "0 / 120";
-    document.getElementById("problemStoryCount").textContent = "0 / 1500";
+    document.getElementById("problemForm")?.reset();
+    const titleCount = document.getElementById("problemTitleCount");
+    const storyCount = document.getElementById("problemStoryCount");
+    if (titleCount) titleCount.textContent = "0 / 120";
+    if (storyCount) storyCount.textContent = "0 / 1500";
     setFormError("problemError", "");
     openDialog("problemModal");
   });
 
-  // Live counters
-  document.getElementById("problemTitle").addEventListener("input", (event) => {
-    document.getElementById("problemTitleCount").textContent = `${event.target.value.length} / 120`;
+  document.getElementById("problemTitle")?.addEventListener("input", (event) => {
+    const counter = document.getElementById("problemTitleCount");
+    if (counter) counter.textContent = `${event.target.value.length} / 120`;
   });
 
-  document.getElementById("problemStory").addEventListener("input", (event) => {
-    document.getElementById("problemStoryCount").textContent = `${event.target.value.length} / 1500`;
+  document.getElementById("problemStory")?.addEventListener("input", (event) => {
+    const counter = document.getElementById("problemStoryCount");
+    if (counter) counter.textContent = `${event.target.value.length} / 1500`;
   });
 
-  document.getElementById("replyText").addEventListener("input", (event) => {
-    document.getElementById("replyTextCount").textContent = `${event.target.value.length} / 1200`;
+  document.getElementById("replyText")?.addEventListener("input", (event) => {
+    const counter = document.getElementById("replyTextCount");
+    if (counter) counter.textContent = `${event.target.value.length} / 1200`;
   });
 
-  // Close buttons, backdrop click, Escape key
   document.querySelectorAll("[data-close-modal]").forEach((btn) => {
     btn.addEventListener("click", () => closeDialog(btn.dataset.closeModal));
   });
 
-  document.querySelectorAll(".modal-overlay").forEach((overlay) => {
+  document.querySelectorAll("dialog.modal, .modal-overlay").forEach((overlay) => {
     overlay.addEventListener("click", (event) => {
       if (event.target === overlay) closeDialog(overlay.id);
     });
@@ -662,8 +624,7 @@ async function startApp() {
     if (event.key === "Escape") closeAllDialogs();
   });
 
-  // Submit new problem
-  document.getElementById("problemForm").addEventListener("submit", async (event) => {
+  document.getElementById("problemForm")?.addEventListener("submit", async (event) => {
     event.preventDefault();
 
     const category = document.getElementById("problemCategory").value;
@@ -693,25 +654,29 @@ async function startApp() {
     }
 
     setFormError("problemError", "");
-    await DataService.createProblem({
-      alias: getCurrentAlias(),
-      category,
-      title,
-      story
-    });
+    try {
+      await DataService.createProblem({
+        alias: getCurrentAlias(),
+        category,
+        title,
+        story
+      });
 
-    appState.problems = await DataService.fetchProblems();
-    renderProblemFeed();
-    closeDialog("problemModal");
+      appState.problems = await DataService.fetchProblems();
+      renderProblemFeed();
+      closeDialog("problemModal");
+    } catch (err) {
+      setFormError("problemError", err.message || "Could not publish problem.");
+    }
   });
 
-  // Feed card clicks
-  document.getElementById("problemFeed").addEventListener("click", (event) => {
+  document.getElementById("problemFeed")?.addEventListener("click", (event) => {
     const openBtn = event.target.closest("[data-open-problem]");
     if (openBtn) {
       setFormError("replyError", "");
-      document.getElementById("replyForm").reset();
-      document.getElementById("replyTextCount").textContent = "0 / 1200";
+      document.getElementById("replyForm")?.reset();
+      const replyCount = document.getElementById("replyTextCount");
+      if (replyCount) replyCount.textContent = "0 / 1200";
       renderDetailView(openBtn.dataset.openProblem);
       return;
     }
@@ -723,9 +688,8 @@ async function startApp() {
     }
   });
 
-  // Problem helpful & report inside detail modal
-  document.getElementById("detailProblemBox").addEventListener("click", async (event) => {
-    const problem = appState.problems.find((item) => item.id === appState.activeProblemId);
+  document.getElementById("detailProblemBox")?.addEventListener("click", async (event) => {
+    const problem = appState.problems.find((item) => String(item.id) === String(appState.activeProblemId));
     if (!problem) return;
 
     if (event.target.closest("#toggleProblemHelpfulBtn")) {
@@ -752,14 +716,13 @@ async function startApp() {
     }
   });
 
-  // Reply helpful, report, and reveal inside detail modal
-  document.getElementById("repliesContainer").addEventListener("click", async (event) => {
-    const problem = appState.problems.find((item) => item.id === appState.activeProblemId);
+  document.getElementById("repliesContainer")?.addEventListener("click", async (event) => {
+    const problem = appState.problems.find((item) => String(item.id) === String(appState.activeProblemId));
     if (!problem) return;
 
     const helpfulBtn = event.target.closest("[data-reply-helpful]");
     if (helpfulBtn) {
-      const reply = problem.replies.find((item) => item.id === helpfulBtn.dataset.replyHelpful);
+      const reply = problem.replies.find((item) => String(item.id) === String(helpfulBtn.dataset.replyHelpful));
       if (!reply) return;
 
       const votes = loadVotes();
@@ -778,7 +741,7 @@ async function startApp() {
 
     const reportBtn = event.target.closest("[data-reply-report]");
     if (reportBtn) {
-      const reply = problem.replies.find((item) => item.id === reportBtn.dataset.replyReport);
+      const reply = problem.replies.find((item) => String(item.id) === String(reportBtn.dataset.replyReport));
       if (!reply) return;
 
       reply.reports = Number(reply.reports || 0) + 1;
@@ -794,14 +757,11 @@ async function startApp() {
     }
   });
 
-  // Submit mentor guidance reply
-  document.getElementById("replyForm").addEventListener("submit", async (event) => {
+  document.getElementById("replyForm")?.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!appState.activeProblemId) return;
 
     const text = document.getElementById("replyText").value.trim();
-    const youtubeInput = document.getElementById("replyYoutube").value.trim();
-    const pdfInput = document.getElementById("replyPdf");
 
     if (text.length < 15) {
       setFormError("replyError", "Please write at least 15 characters of constructive guidance.");
@@ -814,41 +774,38 @@ async function startApp() {
       return;
     }
 
-    let youtubeId = null;
-    if (youtubeInput) {
-      youtubeId = parseYouTubeVideoId(youtubeInput);
-      if (!youtubeId) {
-        setFormError(
-          "replyError",
-          "Please enter a valid YouTube link (youtube.com/watch?v=... or youtu.be/...)."
-        );
-        return;
-      }
-    }
-
-    let pdfAttachment = null;
-    try {
-      const file = pdfInput.files && pdfInput.files[0] ? pdfInput.files[0] : null;
-      pdfAttachment = await readValidatedPdf(file);
-    } catch (err) {
-      setFormError("replyError", err.message);
-      return;
-    }
-
     setFormError("replyError", "");
-    await DataService.createReply(appState.activeProblemId, {
-      alias: getCurrentAlias(),
-      text,
-      youtubeId,
-      pdf: pdfAttachment
-    });
+    try {
+      await DataService.createReply(appState.activeProblemId, {
+        alias: getCurrentAlias(),
+        text
+      });
 
-    appState.problems = await DataService.fetchProblems();
-    document.getElementById("replyForm").reset();
-    document.getElementById("replyTextCount").textContent = "0 / 1200";
-    renderDetailView(appState.activeProblemId);
-    renderProblemFeed();
+      appState.problems = await DataService.fetchProblems();
+      document.getElementById("replyForm")?.reset();
+      const counter = document.getElementById("replyTextCount");
+      if (counter) counter.textContent = "0 / 1200";
+      renderDetailView(appState.activeProblemId);
+      renderProblemFeed();
+    } catch (err) {
+      setFormError("replyError", err.message || "Could not post guidance.");
+    }
   });
+}
+
+async function startApp() {
+  closeAllDialogs();
+  syncAliasLabels();
+  bindUIEvents();
+
+  try {
+    appState.problems = await DataService.fetchProblems();
+  } catch (err) {
+    console.warn("API fetch failed, falling back to local storage:", err);
+    appState.problems = readLocalProblems();
+  }
+
+  renderProblemFeed();
 }
 
 document.addEventListener("DOMContentLoaded", () => {

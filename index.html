@@ -3,225 +3,104 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VeilNote — Anonymous problems. Experienced guidance.</title>
-  <link rel="stylesheet" href="styles.css" />
+  <title>VeilNote</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="styles.css?v=3" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <div class="brand">
-        <div class="brand-badge" aria-hidden="true">V</div>
-        <div>
-          <h1 class="brand-name">VeilNote</h1>
-          <p class="brand-sub">Anonymous problems. Experienced guidance.</p>
-        </div>
-      </div>
-
-      <div class="header-actions">
-        <div class="alias-box" aria-live="polite">
-          <span class="status-dot" aria-hidden="true"></span>
-          <span class="alias-prefix">You appear as</span>
-          <strong id="aliasDisplay" class="alias-value">QuietRiver_42</strong>
-          <button type="button" id="refreshAliasBtn" class="btn btn-ghost btn-sm">
-            Refresh Alias
-          </button>
-        </div>
-
-        <button type="button" id="openProblemModalBtn" class="btn btn-primary">
-          + Share a Problem
-        </button>
-      </div>
+  <header class="site-header">
+    <div class="brand">
+      <h1>VeilNote</h1>
+      <span id="aliasDisplay" class="alias-badge">Anonymous</span>
+      <button type="button" id="refreshAliasBtn" class="btn btn-ghost btn-sm">New Alias</button>
+    </div>
+    <div class="header-actions">
+      <button type="button" id="resetDemoBtn" class="btn btn-ghost">Reset Demo</button>
+      <button type="button" id="openProblemModalBtn" class="btn btn-primary">Share Problem</button>
     </div>
   </header>
 
-  <main class="container main-shell">
-    <section class="privacy-card" role="note">
-      <div class="privacy-main">
-        <strong>Protect your privacy.</strong> Never share real names, phone numbers, emails, social handles, addresses, or the name of your workplace or school. That includes details inside PDFs and their file names.
+  <main class="container">
+    <section class="toolbar">
+      <div id="categoryTabs" class="category-tabs" role="tablist">
+        <button type="button" class="pill-btn active" data-category="All" aria-selected="true">All</button>
+        <button type="button" class="pill-btn" data-category="Career & Studies" aria-selected="false">Career &amp; Studies</button>
+        <button type="button" class="pill-btn" data-category="Stress & Overthinking" aria-selected="false">Stress &amp; Overthinking</button>
+        <button type="button" class="pill-btn" data-category="Life Decisions" aria-selected="false">Life Decisions</button>
+        <button type="button" class="pill-btn" data-category="Confidence & Growth" aria-selected="false">Confidence &amp; Growth</button>
+        <button type="button" class="pill-btn" data-category="Relationships" aria-selected="false">Relationships</button>
       </div>
-      <div class="privacy-sub">
-        <span>VeilNote offers peer guidance, not professional medical, legal, or financial advice.</span>
-        <span>If you are in immediate danger or thinking about harming yourself, contact local emergency services or find a free helpline at <strong>findahelpline.com</strong>.</span>
-      </div>
+      <input type="search" id="searchInput" placeholder="Search problems..." />
     </section>
 
-    <section class="toolbar" aria-label="Filter and search problems">
-      <div id="categoryTabs" class="category-pills" role="tablist" aria-label="Problem categories">
-        <button type="button" class="pill-btn active" data-category="All" role="tab" aria-selected="true">All</button>
-        <button type="button" class="pill-btn" data-category="Career & Studies" role="tab" aria-selected="false">Career &amp; Studies</button>
-        <button type="button" class="pill-btn" data-category="Stress & Overthinking" role="tab" aria-selected="false">Stress &amp; Overthinking</button>
-        <button type="button" class="pill-btn" data-category="Relationships" role="tab" aria-selected="false">Relationships</button>
-        <button type="button" class="pill-btn" data-category="Confidence & Growth" role="tab" aria-selected="false">Confidence &amp; Growth</button>
-        <button type="button" class="pill-btn" data-category="Life Decisions" role="tab" aria-selected="false">Life Decisions</button>
-      </div>
-
-      <div class="search-wrap">
-        <label for="searchInput" class="sr-only">Search problems</label>
-        <input
-          type="search"
-          id="searchInput"
-          class="input-control search-input"
-          placeholder="Search by keyword…"
-        />
-      </div>
-    </section>
-
-    <section class="feed-bar">
-      <span id="feedSummary" class="feed-count">Showing 0 problems</span>
-      <button type="button" id="resetDemoBtn" class="link-btn">Reset demo data</button>
-    </section>
-
-    <section id="problemFeed" class="problem-grid" aria-live="polite"></section>
+    <p id="feedSummary" class="muted-small">Showing 0 problems</p>
+    <section id="problemFeed" class="problem-grid"></section>
   </main>
 
-  <footer class="site-footer">
-    <div class="container footer-inner">
-      <span>VeilNote — Anonymous problems. Experienced guidance.</span>
-      <span>Peer perspective only; not medical, legal, or financial advice.</span>
-    </div>
-  </footer>
-
-  <!-- Share a Problem Modal (hidden by default) -->
-  <div id="problemModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="problemModalTitle">
-    <div class="modal-dialog">
-      <div class="modal-head">
-        <div>
-          <h2 id="problemModalTitle" class="modal-title">Share a Problem</h2>
-          <p class="modal-caption">
-            Posting as <strong id="problemModalAlias">QuietRiver_42</strong>. Leave out anything that could identify you or someone else.
-          </p>
+  <!-- Create Problem Modal -->
+  <dialog id="problemModal" class="modal modal-overlay">
+    <div class="modal-card">
+      <form id="problemForm" method="dialog">
+        <div class="modal-header">
+          <h2>Share an anonymous problem</h2>
+          <button type="button" class="btn btn-ghost btn-sm" data-close-modal="problemModal">✕</button>
         </div>
-        <button type="button" class="close-btn" data-close-modal="problemModal" aria-label="Close modal">&times;</button>
-      </div>
+        <p class="muted-small">Posting as <strong id="problemModalAlias">Anonymous</strong></p>
 
-      <form id="problemForm" novalidate>
-        <div class="field-group">
-          <label for="problemCategory" class="field-label">Category</label>
-          <select id="problemCategory" class="input-control">
-            <option value="Career & Studies">Career &amp; Studies</option>
-            <option value="Stress & Overthinking">Stress &amp; Overthinking</option>
-            <option value="Relationships">Relationships</option>
-            <option value="Confidence & Growth">Confidence &amp; Growth</option>
-            <option value="Life Decisions">Life Decisions</option>
-          </select>
-        </div>
+        <label for="problemCategory">Category</label>
+        <select id="problemCategory" required>
+          <option value="Career & Studies">Career &amp; Studies</option>
+          <option value="Stress & Overthinking">Stress &amp; Overthinking</option>
+          <option value="Life Decisions">Life Decisions</option>
+          <option value="Confidence & Growth">Confidence &amp; Growth</option>
+          <option value="Relationships">Relationships</option>
+        </select>
 
-        <div class="field-group">
-          <div class="field-top">
-            <label for="problemTitle" class="field-label">Title</label>
-            <span id="problemTitleCount" class="char-count">0 / 120</span>
-          </div>
-          <input
-            type="text"
-            id="problemTitle"
-            class="input-control"
-            maxlength="120"
-            placeholder="Sum up what you're facing (min 12 characters)"
-            required
-          />
-        </div>
+        <label for="problemTitle">Title</label>
+        <input type="text" id="problemTitle" maxlength="120" required />
+        <div id="problemTitleCount" class="muted-small">0 / 120</div>
 
-        <div class="field-group">
-          <div class="field-top">
-            <label for="problemStory" class="field-label">Your story</label>
-            <span id="problemStoryCount" class="char-count">0 / 1500</span>
-          </div>
-          <textarea
-            id="problemStory"
-            class="input-control textarea-control"
-            rows="5"
-            maxlength="1500"
-            placeholder="What is happening, what have you tried, and what would help? (min 30 characters)"
-            required
-          ></textarea>
-        </div>
+        <label for="problemStory">Details</label>
+        <textarea id="problemStory" maxlength="1500" required></textarea>
+        <div id="problemStoryCount" class="muted-small">0 / 1500</div>
 
-        <div id="problemError" class="alert-error" role="alert"></div>
-
-        <div class="modal-foot">
-          <button type="button" class="btn btn-ghost" data-close-modal="problemModal">Close</button>
-          <button type="submit" class="btn btn-primary">Post anonymously</button>
+        <p id="problemError" class="error-text" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="problemModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Publish</button>
         </div>
       </form>
     </div>
-  </div>
+  </dialog>
 
-  <!-- Problem Detail & Mentor Guidance Modal (hidden by default) -->
-  <div id="detailModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="detailHeading">
-    <div class="modal-dialog modal-dialog-wide">
-      <div class="modal-head">
-        <div>
-          <span id="detailBadge" class="category-badge">Category</span>
-          <p id="detailMeta" class="modal-caption">Posted by QuietRiver_42</p>
-        </div>
-        <button type="button" class="close-btn" data-close-modal="detailModal" aria-label="Close modal">&times;</button>
+  <!-- Problem Detail & Guidance Modal -->
+  <dialog id="detailModal" class="modal modal-overlay">
+    <div class="modal-card">
+      <div class="detail-header">
+        <span id="detailBadge" class="category-badge"></span>
+        <span id="detailMeta" class="timestamp"></span>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="detailModal">✕</button>
       </div>
 
-      <article id="detailProblemBox" class="detail-problem"></article>
-
-      <hr class="section-rule" />
+      <div id="detailProblemBox"></div>
 
       <section class="replies-section">
-        <div class="replies-header">
-          <h3 id="repliesTitle" class="replies-heading">Mentor guidance (0)</h3>
-          <span class="muted-small">Offer calm, practical experience</span>
-        </div>
-
-        <div id="repliesContainer" class="replies-stack"></div>
-
-        <form id="replyForm" class="reply-box" novalidate>
-          <h4 class="reply-box-title">Offer guidance</h4>
-          <p class="modal-caption">
-            Replying as <strong id="replyModalAlias">QuietRiver_42</strong>. Be kind, specific and honest.
-          </p>
-
-          <div class="field-group">
-            <div class="field-top">
-              <label for="replyText" class="field-label">Your guidance</label>
-              <span id="replyTextCount" class="char-count">0 / 1200</span>
-            </div>
-            <textarea
-              id="replyText"
-              class="input-control textarea-control"
-              rows="4"
-              maxlength="1200"
-              placeholder="Share what helped you, or a next step to try."
-              required
-            ></textarea>
-          </div>
-
-          <div class="two-col-fields">
-            <div class="field-group">
-              <label for="replyYoutube" class="field-label">YouTube video link (optional)</label>
-              <input
-                type="url"
-                id="replyYoutube"
-                class="input-control"
-                placeholder="https://youtu.be/…"
-              />
-            </div>
-
-            <div class="field-group">
-              <label for="replyPdf" class="field-label">PDF guide (optional, max 5 MB)</label>
-              <input
-                type="file"
-                id="replyPdf"
-                class="input-control file-input"
-                accept=".pdf,application/pdf"
-              />
-            </div>
-          </div>
-
-          <div id="replyError" class="alert-error" role="alert"></div>
-
-          <div class="modal-foot">
-            <button type="submit" class="btn btn-primary">Post guidance</button>
-          </div>
-        </form>
+        <h3 id="repliesTitle">Mentor guidance (0)</h3>
+        <div id="repliesContainer"></div>
       </section>
-    </div>
-  </div>
 
-  <script src="app.js"></script>
+      <form id="replyForm" class="reply-form">
+        <h4>Offer guidance</h4>
+        <p class="muted-small">Replying as <strong id="replyModalAlias">Anonymous</strong>. Be kind, specific and honest.</p>
+        <label for="replyText">Your guidance</label>
+        <textarea id="replyText" rows="4" maxlength="1200" placeholder="Share practical, supportive advice..." required></textarea>
+        <div id="replyTextCount" class="muted-small">0 / 1200</div>
+        <p id="replyError" class="error-text" role="alert"></p>
+        <button type="submit" class="btn btn-primary">Post guidance</button>
+      </form>
+    </div>
+  </dialog>
+
+  <script src="app.js" defer></script>
 </body>
 </html>
