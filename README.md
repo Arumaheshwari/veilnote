@@ -4,7 +4,6 @@ An anonymous personal problem-sharing and mentor guidance web application built 
 
 **Live Demo:** [https://veilnote-eosin.vercel.app](https://veilnote-eosin.vercel.app)
 
----
 
 ## Features
 
